@@ -37,7 +37,9 @@ def normalize_association_term(term: str) -> str:
 def build_artifacts(
     dataset_path: str | Path,
     output_dir: str | Path,
+    excluded_by_reason: Dict[str, int] | None = None,
 ) -> Dict[str, Any]:
+    """Build the artifacts; `excluded_by_reason` counts exclusions made upstream."""
     dataset_path = Path(dataset_path)
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -165,6 +167,8 @@ def build_artifacts(
         "ambiguous_terms_count": len(ambiguous_terms),
         "ambiguous_terms_ratio": round(len(ambiguous_terms) / len(unique_terms), 4) if unique_terms else 0,
     }
+    if excluded_by_reason is not None:
+        build_metrics["excluded_by_reason"] = dict(excluded_by_reason)
 
     # Write output files
     with open(output_dir / "association_items.json", "w", encoding="utf-8") as f:

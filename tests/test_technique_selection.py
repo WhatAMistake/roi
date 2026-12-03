@@ -20,9 +20,8 @@ def test_register_distinguishes_small_talk_and_distress():
     assert obj.classify_reply_register("паника, не могу дышать") == "normal"
 
 
-def test_keywords_and_previous_hypothesis_never_prescribe_techniques():
+def test_keywords_never_prescribe_techniques():
     obj = bot()
-    obj.last_dominant_given = "death"
     for text in ("суицид", "хочу умереть", "умер папа", "я одинок", "у меня паника"):
         system = "\n".join(m["content"] for m in obj._build_messages(text) if m["role"] == "system")
         assert "ВОЗМОЖНАЯ ТЕХНИКА" not in system
@@ -51,12 +50,8 @@ def test_natural_reply_without_question_is_saved():
     assert [m.content for m in obj.history] == ["ок", "Я рядом"]
 
 
-def test_reset_clears_hypotheses_and_history():
+def test_reset_clears_history():
     obj = bot()
     obj.history.append(SimpleNamespace(role="user", content="private"))
-    obj.last_dominant_given = "death"
-    obj.last_secondary_given = "freedom"
     obj.reset()
     assert obj.history == []
-    assert obj.last_dominant_given is None
-    assert obj.last_secondary_given is None
