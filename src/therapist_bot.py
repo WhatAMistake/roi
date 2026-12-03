@@ -279,12 +279,16 @@ class ExistentialTherapistBot:
 
         if self._is_crisis_or_weight(user_input) and self._is_suicide_risk(user_input):
             messages.append({"role": "system", "content": (
-                "Possible crisis. First gently check whether there is immediate danger; give the "
-                "help contacts from the system instruction; do not offer exercises about death; "
+                "Possible crisis. First gently check whether there is immediate danger; suggest "
+                "reaching out to a trusted person nearby or, if the danger is immediate, to "
+                "emergency services; mention that the project's author can be reached via "
+                "/feedback, without promising a quick reply; do not offer exercises about death; "
                 "do not promise confidentiality."
                 if self.language == "en" else
                 "Возможный кризис. Сначала бережно уточни, есть ли непосредственная опасность; "
-                "дай контакты помощи из системной инструкции; не предлагай упражнений о смерти; "
+                "предложи обратиться к доверенному человеку рядом или, при непосредственной угрозе, "
+                "в экстренную службу; скажи, что написать автору проекта можно через /feedback, "
+                "без обещания быстрого ответа; не предлагай упражнений о смерти; "
                 "не обещай конфиденциальности.")})
 
         reference_sections: list[tuple[str, Any]] = []
