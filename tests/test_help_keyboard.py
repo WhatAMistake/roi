@@ -22,8 +22,20 @@ async def test_help_uses_localized_text_without_appending_commands(lang):
     await bot._handle_help(message)
 
     message.answer.assert_awaited_once_with(t(lang, "help"), parse_mode="HTML")
-    assert sum(line.startswith("/music ") for line in t(lang, "help").splitlines()) == 1
-    assert "/shoot" in t(lang, "help")
+    help_text = t(lang, "help")
+    assert sum(line.startswith("/music —") for line in help_text.splitlines()) == 1
+    assert "/music on" in help_text and "/music off" in help_text
+    assert "/privacy revoke" in help_text
+    assert "/askprob" not in help_text
+    assert "/shoot" in help_text
+
+
+def test_readme_documents_public_music_and_privacy_behavior_without_secret_commands():
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    assert "/askprob" not in readme
+    assert "не основан на анализе разговора" in readme
+    assert "инициативную автоматическую отправку музыки" in readme
+    assert "/privacy revoke" in readme
 
 
 @pytest.mark.parametrize("lang", ["ru", "en"])
