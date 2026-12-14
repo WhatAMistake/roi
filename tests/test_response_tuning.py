@@ -9,6 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from therapist_bot import ExistentialTherapistBot
 from i18n import help_plain_text
+import therapist_bot
 
 
 def bot():
@@ -18,14 +19,19 @@ def bot():
 
 
 @pytest.mark.parametrize("language", ["ru", "en"])
-def test_chat_context_reuses_public_help_and_distinguishes_capability_from_execution(language):
+def test_chat_context_uses_readme_and_distinguishes_capability_from_execution(language):
     obj = ExistentialTherapistBot(api_key="TEST", use_rag=False, language=language)
     messages = obj._build_messages("What can you do?")
 
     capability = messages[1]
     assert capability["role"] == "system"
-    assert capability["content"].endswith(help_plain_text(language))
-    assert "<b>" not in capability["content"]
+    readme = therapist_bot.README_PATH.read_text(encoding="utf-8")
+    detailed_section = readme.split("# Что умеет\n", 1)[1].split("\n## Film-frame", 1)[0].strip()
+    assert capability["content"].endswith(detailed_section)
+    assert "не основан на анализе разговора" in capability["content"]
+    assert "потребуется подтверждение, внешние копии могут сохраниться" in capability["content"]
+    assert "/meaning_is" in capability["content"]
+    assert "/admin" not in capability["content"]
     assert "/askprob" not in capability["content"]
     if language == "en":
         assert "Answer naturally in the first person" in capability["content"]
@@ -38,7 +44,7 @@ def test_chat_context_reuses_public_help_and_distinguishes_capability_from_execu
 
 
 @pytest.mark.parametrize("language", ["ru", "en"])
-def test_image_requests_get_the_same_localized_public_help(language):
+def test_image_requests_get_the_same_public_capabilities(language):
     obj = ExistentialTherapistBot(api_key="TEST", use_rag=False, language=language)
     captured = {}
 
@@ -51,8 +57,36 @@ def test_image_requests_get_the_same_localized_public_help(language):
     messages = captured["messages"]
     capability = messages[1]
     assert capability["role"] == "system"
-    assert capability["content"].endswith(help_plain_text(language))
+    assert capability["content"] == obj._public_capability_context()
+    assert "Присылает белый холст" in capability["content"]
     assert "/askprob" not in capability["content"]
+
+
+def test_readme_reference_updates_and_stops_before_other_sections(tmp_path, monkeypatch):
+    readme = tmp_path / "README.md"
+    monkeypatch.setattr(therapist_bot, "README_PATH", readme)
+    readme.write_text(
+        "## Команды бота\n\n| Команда | Описание |\n|---|---|\n"
+        "| `/example` | первое описание |\n\n"
+        "Не для модели\n\n# Что умеет\n\n### Практики\n\n"
+        "* `/example` — подробности.\n\n## Другая секция\nСекрет\n",
+        encoding="utf-8",
+    )
+    obj = bot()
+    context = obj._build_messages("Что ты умеешь?")[1]["content"]
+    assert "первое описание" in context
+    assert "подробности" in context
+    assert "Не для модели" not in context
+    assert "Секрет" not in context
+    readme.write_text(readme.read_text(encoding="utf-8").replace("подробности", "новый результат"), encoding="utf-8")
+    assert "новый результат" in obj._build_messages("Что ты умеешь?")[1]["content"]
+
+
+@pytest.mark.parametrize("language", ["ru", "en"])
+def test_missing_readme_falls_back_to_localized_help(tmp_path, monkeypatch, language):
+    monkeypatch.setattr(therapist_bot, "README_PATH", tmp_path / "missing.md")
+    obj = ExistentialTherapistBot(api_key="TEST", use_rag=False, language=language)
+    assert obj._build_messages("help")[1]["content"].endswith(help_plain_text(language))
 
 
 def test_models_from_environment_with_analysis_fallback(monkeypatch):
