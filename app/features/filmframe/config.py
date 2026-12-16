@@ -21,7 +21,7 @@ if _raw_allowed:
                 pass
 
 # Image model
-FILM_FRAME_MODEL: str = os.getenv("FILM_FRAME_MODEL", "seedream-5-0-pro-260628")
+FILM_FRAME_MODEL: str = os.getenv("FILM_FRAME_MODEL", "flux-3.1-image")
 
 # Image API base URL (uses OPENAI_API_BASE / COMET_API_KEY via existing client)
 FILM_FRAME_IMAGE_API_BASE: str = os.getenv("FILM_FRAME_IMAGE_API_BASE", os.getenv("OPENAI_API_BASE", "https://api.openai.com/v1"))
