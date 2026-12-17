@@ -237,7 +237,7 @@ def _update_review_notice(state, pending=None):
     if state == "no_changes":
         return "ℹ️ Пользовательских изменений не найдено. Рассылка не требуется; черновик сохранён." + skip
     if state == "invalid":
-        return "⚠️ Тексты RU и EN отсутствуют или некорректны. Рассылка недоступна; черновик сохранён."
+        return "Тексты RU и EN отсутствуют или некорректны. Рассылка недоступна; черновик сохранён."
     details = []
     if analysis.get("missing"):
         details.append("не удалось восстановить предыдущие снимки некоторых файлов")
@@ -264,7 +264,7 @@ def _update_review_notice(state, pending=None):
         else:
             details.append("ошибка анализа или создания changelog")
     detail = ": " + "; ".join(details) if details else ""
-    return f"⚠️ Анализ обновления не завершён{detail}. Черновик сохранён; повторите /updates." + skip
+    return f"Анализ обновления не завершён{detail}. Черновик сохранён; повторите /updates." + skip
 
 
 def _update_summary(pending, notes):
@@ -314,7 +314,7 @@ def _update_text_chunks(text, limit=3000):
 
 def _update_preview_parts(pending, notes):
     summary = _update_summary(pending, notes)
-    lines = ["📋 <b>Предпросмотр обновления</b>",
+    lines = ["<b>Предпросмотр обновления</b>",
              f"Изменено файлов: <b>{len((pending or {}).get('paths', []))}</b>",
              "", "<b>Краткая сводка</b>"]
     shown = 0
@@ -449,14 +449,14 @@ def get_cancel_keyboard(lang: str = "ru") -> ReplyKeyboardMarkup:
 def get_update_confirm_keyboard() -> ReplyKeyboardMarkup:
     """Admin keyboard for update changelog confirmation."""
     builder = ReplyKeyboardBuilder()
-    builder.add(KeyboardButton(text="✅ Да"))
-    builder.add(KeyboardButton(text="✏️ Править"))
-    builder.add(KeyboardButton(text="❌ Нет"))
-    builder.add(KeyboardButton(text="📋 Сводка"))
-    builder.add(KeyboardButton(text="📄 RU"))
-    builder.add(KeyboardButton(text="📄 EN"))
-    builder.add(KeyboardButton(text="⬅️ Назад"))
-    builder.add(KeyboardButton(text="Вперёд ➡️"))
+    builder.add(KeyboardButton(text="Да"))
+    builder.add(KeyboardButton(text="Править"))
+    builder.add(KeyboardButton(text="Нет"))
+    builder.add(KeyboardButton(text="Сводка"))
+    builder.add(KeyboardButton(text="RU"))
+    builder.add(KeyboardButton(text="EN"))
+    builder.add(KeyboardButton(text="Назад"))
+    builder.add(KeyboardButton(text="Вперёд"))
     builder.adjust(3, 3, 2)
     return builder.as_markup(resize_keyboard=True)
 
@@ -464,7 +464,7 @@ def get_update_confirm_keyboard() -> ReplyKeyboardMarkup:
 _UPDATE_CONFIRM_YES = {"да", "yes", "д", "y", "✅ да", "✅"}
 _UPDATE_CONFIRM_EDIT = {
     "edit", "править", "изменить", "редакт", "редактирование",
-    "✏️ править", "✏️", "правка",
+    "править", "✏️", "правка",
 }
 _UPDATE_CONFIRM_NO = {
     "нет", "no", "н", "n", "cancel", "отмена", "❌ нет", "❌",
@@ -1612,7 +1612,7 @@ class TelegramTherapistBot:
             export_path.write_text("\n".join(txt_lines), encoding="utf-8")
             await message.answer_document(
                 types.FSInputFile(str(export_path)),
-                caption=f"📄 Полная выгрузка пользователей ({len(all_users_sorted)} записей)",
+                caption=f"Полная выгрузка пользователей ({len(all_users_sorted)} записей)",
             )
         except Exception as e:
             await message.answer(f"Не удалось отправить TXT-выгрузку: {e}")
@@ -1643,16 +1643,16 @@ class TelegramTherapistBot:
         
         # Проверка длины сообщения
         if len(broadcast_text) > 4000:
-            await message.answer("❌ Сообщение слишком длинное (максимум 4000 символов)")
+            await message.answer("Сообщение слишком длинное (максимум 4000 символов)")
             return
         
         if len(broadcast_text) < 1:
-            await message.answer("❌ Сообщение не может быть пустым")
+            await message.answer("Сообщение не может быть пустым")
             return
         
         # Подтверждение перед отправкой
         preview = (
-            f"📢 <b>Предпросмотр рассылки</b>\n\n"
+            f"<b>Предпросмотр рассылки</b>\n\n"
             f"{broadcast_text[:200]}{'...' if len(broadcast_text) > 200 else ''}\n\n"
             f"Получателей: {len(self.user_langs)}\n\n"
             f"Отправить? Ответьте <b>да</b> для подтверждения."
@@ -1676,7 +1676,7 @@ class TelegramTherapistBot:
         failed_users = []
         
         # Отправляем статус начала рассылки
-        status_msg = await message.answer(f"🚀 Начинаю рассылку для {len(self.user_langs)} пользователей...")
+        status_msg = await message.answer(f"Начинаю рассылку для {len(self.user_langs)} пользователей...")
         
         # Рассылка всем пользователям
         for user_id in list(self.user_langs.keys()):
@@ -1686,7 +1686,7 @@ class TelegramTherapistBot:
                 try:
                     await self.send_long_message(
                         user_id,
-                        f"📢 <b>Сообщение от администратора:</b>\n\n{broadcast_text}",
+                        f"<b>Сообщение от администратора:</b>\n\n{broadcast_text}",
                         parse_mode="HTML"
                     )
                     sent_count += 1
@@ -1697,10 +1697,10 @@ class TelegramTherapistBot:
         
         # Формируем отчёт
         report_lines = [
-            f"✅ <b>Рассылка завершена</b>",
+            f"<b>Рассылка завершена</b>",
             f"",
-            f"📤 Успешно отправлено: <b>{sent_count}</b>",
-            f"❌ Ошибок: <b>{failed_count}</b>",
+            f"Успешно отправлено: <b>{sent_count}</b>",
+            f"Ошибок: <b>{failed_count}</b>",
         ]
         
         if failed_count > 0:
@@ -1796,7 +1796,7 @@ class TelegramTherapistBot:
         self.user_states[user_id] = "update_edit_ru"
         current_ru = changelogs.get("ru") or "—"
         await message.answer(
-            "✏️ <b>Редактирование changelog (RU)</b>\n\n"
+            "<b>Редактирование changelog (RU)</b>\n\n"
             "Отправьте полный русский текст одним сообщением.\n"
             "Текущая версия:",
             parse_mode="HTML",
@@ -1861,7 +1861,7 @@ class TelegramTherapistBot:
                     resolved = True
             self._clear_pending_update(user_id)
             await message.answer(
-                "❌ Обновление пропущено",
+                "Обновление пропущено.",
                 reply_markup=get_main_keyboard(self.user_langs.get(user_id, DEFAULT_LANG)),
             )
             if resolved:
@@ -1899,7 +1899,7 @@ class TelegramTherapistBot:
         edited = (text or "").strip()
         if len(edited) > 3500:
             await message.answer(
-                "❌ Слишком длинный текст (максимум 3500 символов). Сократите и отправьте снова.",
+                "Слишком длинный текст (максимум 3500 символов). Сократите и отправьте снова.",
                 reply_markup=get_cancel_keyboard("ru"),
             )
             return
@@ -1921,8 +1921,8 @@ class TelegramTherapistBot:
             self.user_states[user_id] = "update_edit_en"
             current_en = self.pending_update_changelogs.get("en") or "—"
             await message.answer(
-                "✅ RU сохранён.\n\n"
-                "✏️ <b>Редактирование changelog (EN)</b>\n\n"
+                "RU сохранён.\n\n"
+                "<b>Редактирование changelog (EN)</b>\n\n"
                 "Отправьте полный английский текст одним сообщением.\n"
                 "Текущая версия:",
                 parse_mode="HTML",
@@ -1939,7 +1939,7 @@ class TelegramTherapistBot:
             if pending and pending["status"] == "review":
                 pending["notes"]["en"] = edited
                 cache.update(pending)
-        await message.answer("✅ EN сохранён. Обновлённый предпросмотр:")
+        await message.answer("EN сохранён. Обновлённый предпросмотр:")
         await self._send_update_preview(user_id, self.pending_update_changelogs)
 
     async def _process_update_broadcast(self):
@@ -2163,7 +2163,7 @@ class TelegramTherapistBot:
                 await self._process_admin_broadcast(message, broadcast_text)
             else:
                 self.user_states[user_id] = "chat"
-                await message.answer("❌ Рассылка отменена")
+                await message.answer("Рассылка отменена")
             return
 
         # Подтверждение / правка changelog обновления (admin)
