@@ -3,6 +3,7 @@
 import asyncio
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -29,7 +30,7 @@ def owner(tmp_path, monkeypatch):
     for name in (
         "user_consents", "user_langs", "user_states", "sessions", "temp_associations",
         "user_locks", "user_reset_epochs", "user_ask_prob", "user_meaning_enabled",
-        "user_meaning_history", "user_meaning_last_time", "user_meaning_count",
+        "user_meaning_history", "user_meaning_last_time", "user_meaning_last_skip", "user_meaning_count",
         "user_first_seen", "user_last_active", "user_summaries", "user_message_counts",
         "user_usernames", "user_recent_messages", "blocked_users", "user_consecutive_messages",
         "filmframe_state", "message_queue", "silence_until", "last_update_notification",
@@ -107,6 +108,7 @@ async def test_confirm_deletes_all_local_stores_and_preserves_other_user(owner, 
         owner.filmframe_state[uid] = {"scene": "x"}
         owner.message_queue[uid] = [1]
         owner.user_meaning_history[uid] = ["x"]
+        owner.user_meaning_last_skip[uid] = datetime.now()
         owner.processed_flood_users.add(uid)
         gate._user_daily_counts[uid] = 1
         gate._user_daily_reset[uid] = "today"
@@ -134,7 +136,8 @@ async def test_confirm_deletes_all_local_stores_and_preserves_other_user(owner, 
     assert confirm.message.answer.await_args.args[0] == t("ru", "privacy_revoke_done")
     assert not owner._has_consent(7) and owner._has_consent(8)
     for name in ("user_recent_messages", "user_summaries", "sessions", "filmframe_state",
-                 "message_queue", "temp_associations", "user_meaning_history", "user_langs"):
+                 "message_queue", "temp_associations", "user_meaning_history",
+                 "user_meaning_last_skip", "user_langs"):
         assert 7 not in getattr(owner, name)
         assert 8 in getattr(owner, name)
     assert 7 not in gate._user_daily_counts and 8 in gate._user_daily_counts

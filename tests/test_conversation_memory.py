@@ -23,7 +23,7 @@ def owner(tmp_path, monkeypatch):
     for name in (
         "sessions", "user_langs", "user_states", "user_consents", "user_ask_prob",
         "user_meaning_enabled", "user_meaning_history", "user_meaning_last_time",
-        "user_meaning_count", "user_first_seen", "user_last_active", "user_summaries",
+        "user_meaning_last_skip", "user_meaning_count", "user_first_seen", "user_last_active", "user_summaries",
         "user_message_counts", "user_usernames", "user_recent_messages", "blocked_users",
         "user_consecutive_messages", "message_queue",
     ):

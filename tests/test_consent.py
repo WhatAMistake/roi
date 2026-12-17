@@ -23,7 +23,7 @@ def owner(tmp_path, monkeypatch):
     for name in (
         "user_consents", "user_langs", "user_states", "sessions", "temp_associations",
         "user_ask_prob", "user_meaning_enabled", "user_meaning_history",
-        "user_meaning_last_time", "user_meaning_count", "user_first_seen", "user_last_active",
+        "user_meaning_last_time", "user_meaning_last_skip", "user_meaning_count", "user_first_seen", "user_last_active",
         "user_summaries", "user_message_counts", "user_usernames", "user_recent_messages",
         "blocked_users", "user_consecutive_messages",
     ):
@@ -332,3 +332,54 @@ async def test_dispatcher_gates_commands_and_callbacks(owner):
             handler.assert_awaited_once()
     finally:
         await transport.session.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", ["returned_error", "empty", "raised", "duplicate_then_error", "telegram_error"])
+async def test_daily_meaning_skips_failed_slot_without_counting_it(owner, failure):
+    await ConsentMiddleware(owner)(AsyncMock(), callback(), {})
+    last_delivery = datetime.now() - timedelta(hours=25)
+    owner.user_meaning_last_time[7] = last_delivery
+    owner.user_meaning_history[7] = ["old"]
+    owner.user_meaning_count[7] = 1
+    generator = Mock(return_value="new")
+    if failure == "returned_error":
+        generator.return_value = "Ошибка: 400 contents is required"
+    elif failure == "empty":
+        generator.return_value = "  "
+    elif failure == "raised":
+        generator.side_effect = RuntimeError("upstream unavailable")
+    elif failure == "duplicate_then_error":
+        generator.side_effect = ["old", "Ошибка: 400 contents is required"]
+    else:
+        owner.bot.send_message.side_effect = RuntimeError("telegram unavailable")
+    owner._get_therapist = Mock(return_value=SimpleNamespace(generate_response=generator))
+
+    await owner._check_and_send_daily_meaning(7, 7)
+    assert owner.user_meaning_count[7] == 1
+    assert owner.user_meaning_history[7] == ["old"]
+    assert owner.user_meaning_last_time[7] == last_delivery
+    if failure == "telegram_error":
+        owner.bot.send_message.assert_awaited_once()
+    else:
+        owner.bot.send_message.assert_not_awaited()
+
+    skipped_at = owner.user_meaning_last_skip[7]
+    owner.user_meaning_last_skip.clear()
+    owner._load_user_prefs()
+    assert owner.user_meaning_last_skip[7] == skipped_at
+    generator.reset_mock()
+    owner.bot.send_message.reset_mock()
+    await owner._check_and_send_daily_meaning(7, 7)
+    generator.assert_not_called()
+    owner.bot.send_message.assert_not_awaited()
+
+    owner.user_meaning_last_skip[7] -= timedelta(hours=24)
+    generator.side_effect = None
+    generator.return_value = "new"
+    owner.bot.send_message.side_effect = None
+    await owner._check_and_send_daily_meaning(7, 7)
+    assert owner.user_meaning_count[7] == 2
+    assert owner.user_meaning_history[7] == ["old", "new"]
+    assert 7 not in owner.user_meaning_last_skip
+    assert owner.bot.send_message.await_count == 2  # New meaning plus the second-message hint.

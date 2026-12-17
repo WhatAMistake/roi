@@ -561,6 +561,7 @@ class TelegramTherapistBot:
         self.user_meaning_enabled: dict[int, bool] = {}
         self.user_meaning_history: dict[int, list[str]] = {}
         self.user_meaning_last_time: dict[int, datetime] = {}
+        self.user_meaning_last_skip: dict[int, datetime] = {}
         self.user_meaning_count: dict[int, int] = {}
 
         # User activity tracking for /stats - MUST be initialized before _load_user_prefs
@@ -676,7 +677,7 @@ class TelegramTherapistBot:
             "temp_associations", "user_ask_prob", "last_update_notification",
             "message_queue", "user_consecutive_messages", "silence_until",
             "user_meaning_enabled", "user_meaning_history", "user_meaning_last_time",
-            "user_meaning_count", "user_first_seen", "user_last_active", "blocked_users",
+            "user_meaning_last_skip", "user_meaning_count", "user_first_seen", "user_last_active", "blocked_users",
             "user_summaries", "user_message_counts", "user_usernames",
             "user_recent_messages", "user_consents", "filmframe_state",
             "_incoming_locks", "_processed_messages",
@@ -927,6 +928,10 @@ class TelegramTherapistBot:
                     int(k): datetime.fromisoformat(v) 
                     for k, v in data['user_meaning_last_time'].items()
                 }
+            self.user_meaning_last_skip = {
+                int(k): datetime.fromisoformat(v)
+                for k, v in data.get('user_meaning_last_skip', {}).items()
+            }
             if 'user_meaning_count' in data:
                 self.user_meaning_count = {int(k): v for k, v in data['user_meaning_count'].items()}
             if 'user_first_seen' in data:
@@ -1010,6 +1015,9 @@ class TelegramTherapistBot:
                 'user_meaning_history': {str(k): v for k, v in self.user_meaning_history.items()},
                 'user_meaning_last_time': {
                     str(k): v.isoformat() for k, v in self.user_meaning_last_time.items()
+                },
+                'user_meaning_last_skip': {
+                    str(k): v.isoformat() for k, v in self.user_meaning_last_skip.items()
                 },
                 'user_meaning_count': {str(k): v for k, v in self.user_meaning_count.items()},
                 # Persist user activity tracking data
@@ -2502,6 +2510,12 @@ class TelegramTherapistBot:
         if not saved:
             await self._warn_prefs_not_saved(message, lang)
 
+    def _daily_meaning_interval_start(self, user_id: int) -> Optional[datetime]:
+        delivered_at = self.user_meaning_last_time.get(user_id)
+        skipped_at = self.user_meaning_last_skip.get(user_id)
+        return max((stamp for stamp in (delivered_at, skipped_at) if stamp is not None),
+                   default=None)
+
     async def _handle_meaning_where(self, message: types.Message):
         user_id = message.from_user.id
         lang = self.user_langs.get(user_id, DEFAULT_LANG)
@@ -2510,7 +2524,7 @@ class TelegramTherapistBot:
             await message.answer(t(lang, "meaning_disabled"))
             return
 
-        last_time = self.user_meaning_last_time.get(user_id)
+        last_time = self._daily_meaning_interval_start(user_id)
         if not last_time:
             msg = "Next meaning will arrive soon." if lang == "en" else "Следующий смысл придет скоро."
             await message.answer(msg)
@@ -2546,45 +2560,57 @@ class TelegramTherapistBot:
 
         from datetime import datetime, timedelta
         now = datetime.now()
-        last_time = self.user_meaning_last_time.get(user_id)
+        last_time = self._daily_meaning_interval_start(user_id)
         
-        if not last_time or (now - last_time) >= timedelta(hours=24):
-            lang = self.user_langs.get(user_id, DEFAULT_LANG)
-            therapist = self._get_therapist(user_id)
-            meaning_prompt = t(lang, "meaning_prompt")
-            meaning_system = t(lang, "meaning_system")
-            
-            try:
-                response = await asyncio.to_thread(therapist.generate_response, meaning_prompt, temporary_system_instruction=meaning_system, use_analysis_model=False)
+        if last_time and (now - last_time) < timedelta(hours=24):
+            return
 
-                history = self.user_meaning_history.get(user_id, [])
-                if response in history:
-                    response = await asyncio.to_thread(therapist.generate_response, meaning_prompt, temporary_system_instruction=meaning_system, use_analysis_model=False)
-                history.append(response)
-                if len(history) > 100:
-                    history = [response]
-                
-                self.user_meaning_history[user_id] = history
-                self.user_meaning_last_time[user_id] = now
-                self.user_meaning_count[user_id] = self.user_meaning_count.get(user_id, 0) + 1
-                
-                # Auto-disable after 17 messages
-                if self.user_meaning_count[user_id] >= 17:
-                    self.user_meaning_enabled[user_id] = False
-                    
-                self._save_user_prefs(force=True)
-                await self.send_long_message(chat_id, f"🌱 {response}")
-            except Exception as e:
-                print(f"[DAILY MEANING] Error for user {user_id}: {e}")            
-            # Hint on 2nd, 7th... time
-            count = self.user_meaning_count[user_id]
-            if count == 2 or (count > 2 and (count - 2) % 5 == 0):
-                hint = (
-                    "You can disable daily meanings with /meaning_gone" 
-                    if lang == "en" else 
-                    "Вы можете отключить ежедневные смыслы командой /meaning_gone"
-                )
-                await self.send_long_message(chat_id, hint)
+        lang = self.user_langs.get(user_id, DEFAULT_LANG)
+        history = self.user_meaning_history.get(user_id, [])
+
+        async def generate():
+            therapist = self._get_therapist(user_id)
+            response = await asyncio.to_thread(
+                therapist.generate_response, t(lang, "meaning_prompt"),
+                temporary_system_instruction=t(lang, "meaning_system"),
+                use_analysis_model=False,
+            )
+            # generate_response wraps provider exceptions in an error string.
+            if not isinstance(response, str) or not response.strip() or response.lstrip().startswith("Ошибка:"):
+                raise ValueError("No usable daily meaning")
+            return response.strip()
+
+        try:
+            response = await generate()
+            if response in history:
+                response = await generate()
+            await self.send_long_message(chat_id, f"🌱 {response}")
+        except Exception as exc:
+            logger.warning("Daily meaning skipped: %s", type(exc).__name__)
+            # Advance the schedule, not the delivery count or history. The
+            # loop wakes every minute and must not retry a skipped slot.
+            self.user_meaning_last_skip[user_id] = now
+            self._save_user_prefs(force=True)
+            return
+
+        history = [*history, response]
+        self.user_meaning_history[user_id] = history if len(history) <= 100 else [response]
+        self.user_meaning_last_time[user_id] = now
+        self.user_meaning_last_skip.pop(user_id, None)
+        count = self.user_meaning_count.get(user_id, 0) + 1
+        self.user_meaning_count[user_id] = count
+        if count >= 17:
+            self.user_meaning_enabled[user_id] = False
+        self._save_user_prefs(force=True)
+
+        if count == 2 or (count > 2 and (count - 2) % 5 == 0):
+            hint = (
+                "You can disable daily meanings with /meaning_gone"
+                if lang == "en" else
+                "Вы можете отключить ежедневные смыслы командой /meaning_gone"
+            )
+            await self.send_long_message(chat_id, hint)
+
     async def send_long_message(self, chat_id: int, text: str, parse_mode: str = None, reply_markup=None):
         """Split long messages into chunks of 4000 characters."""
         if len(text) <= 4000:
